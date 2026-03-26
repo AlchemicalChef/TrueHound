@@ -1,0 +1,188 @@
+// ============================================================
+// TrueHound — Security Detection Queries
+// Run against the TrueHound Kusto database
+// ============================================================
+
+// ============================================================
+// Materialized Views (latest state per entity)
+// ============================================================
+
+.create materialized-view with (backfill=true) UsersLatest on table Users {
+    Users | summarize arg_max(CollectionTimestamp, *) by Id, TenantId
+}
+
+.create materialized-view with (backfill=true) GroupsLatest on table Groups {
+    Groups | summarize arg_max(CollectionTimestamp, *) by Id, TenantId
+}
+
+.create materialized-view with (backfill=true) ApplicationsLatest on table Applications {
+    Applications | summarize arg_max(CollectionTimestamp, *) by Id, TenantId
+}
+
+.create materialized-view with (backfill=true) ServicePrincipalsLatest on table ServicePrincipals {
+    ServicePrincipals | summarize arg_max(CollectionTimestamp, *) by Id, TenantId
+}
+
+.create materialized-view with (backfill=true) DevicesLatest on table Devices {
+    Devices | summarize arg_max(CollectionTimestamp, *) by Id, TenantId
+}
+
+.create materialized-view with (backfill=true) DirectoryRoleAssignmentsLatest on table DirectoryRoleAssignments {
+    DirectoryRoleAssignments | summarize arg_max(CollectionTimestamp, *) by Id, TenantId
+}
+
+.create materialized-view with (backfill=true) PimEligibleRoleAssignmentsLatest on table PimEligibleRoleAssignments {
+    PimEligibleRoleAssignments | summarize arg_max(CollectionTimestamp, *) by Id, TenantId
+}
+
+.create materialized-view with (backfill=true) AppRoleAssignmentsLatest on table AppRoleAssignments {
+    AppRoleAssignments | summarize arg_max(CollectionTimestamp, *) by Id, TenantId
+}
+
+.create materialized-view with (backfill=true) OAuth2PermissionGrantsLatest on table OAuth2PermissionGrants {
+    OAuth2PermissionGrants | summarize arg_max(CollectionTimestamp, *) by Id, TenantId
+}
+
+.create materialized-view with (backfill=true) ConditionalAccessPoliciesLatest on table ConditionalAccessPolicies {
+    ConditionalAccessPolicies | summarize arg_max(CollectionTimestamp, *) by Id, TenantId
+}
+
+.create materialized-view with (backfill=true) GroupMembershipsLatest on table GroupMemberships {
+    GroupMemberships | summarize arg_max(CollectionTimestamp, *) by GroupId, MemberId, TenantId
+}
+
+// ============================================================
+// TIER 1 — Must-Have Security Detections
+// ============================================================
+
+// D1: Stale privileged accounts — no sign-in in 90+ days with active role
+// MITRE: T1078.004
+.create-or-alter function TH_StalePrivilegedAccounts() {
+    let threshold = ago(90d);
+    DirectoryRoleAssignmentsLatest
+    | join kind=inner UsersLatest on $left.PrincipalId == $right.Id
+    | where LastSignInDateTime < threshold or isnull(LastSignInDateTime)
+    | where AccountEnabled == true
+    | join kind=inner DirectoryRoles on $left.RoleDefinitionId == $right.RoleTemplateId
+    | project UserPrincipalName, DisplayName=DisplayName1, RoleName=DisplayName2,
+              LastSignInDateTime, AccountEnabled
+}
+
+// D2: Overprivileged service principals with Global Admin or high-privilege roles
+// MITRE: T1098.001
+.create-or-alter function TH_OverprivilegedServicePrincipals() {
+    let dangerousRoles = dynamic([
+        "62e90394-69f5-4237-9190-012177145e10",  // Global Administrator
+        "9b895d92-2cd3-44c7-9d02-a6ac2d5ea5c3",  // Application Administrator
+        "158c047a-c907-4556-b7ef-446551a6b5f7"   // Cloud Application Administrator
+    ]);
+    DirectoryRoleAssignmentsLatest
+    | where RoleDefinitionId in (dangerousRoles)
+    | join kind=inner ServicePrincipalsLatest on $left.PrincipalId == $right.Id
+    | project ServicePrincipalDisplayName=DisplayName, AppId, ServicePrincipalType,
+              RoleDefinitionId, AppOwnerOrganizationId
+}
+
+// D3: Applications with expiring or expired credentials
+// MITRE: T1098.001
+.create-or-alter function TH_ExpiringAppCredentials() {
+    ApplicationsLatest
+    | where isnotempty(RawJson)
+    | mv-expand KeyCredential = RawJson.keyCredentials
+    | extend EndDateTime = todatetime(KeyCredential.endDateTime)
+    | where EndDateTime < now() + 30d
+    | project DisplayName, AppId, CredType="Key",
+              EndDateTime, Expired=(EndDateTime < now())
+    | union (
+        ApplicationsLatest
+        | where isnotempty(RawJson)
+        | mv-expand PasswordCredential = RawJson.passwordCredentials
+        | extend EndDateTime = todatetime(PasswordCredential.endDateTime)
+        | where EndDateTime < now() + 30d
+        | project DisplayName, AppId, CredType="Password",
+                  EndDateTime, Expired=(EndDateTime < now())
+    )
+}
+
+// D4: Admin consent grants for dangerous scopes
+// MITRE: T1098.003
+.create-or-alter function TH_DangerousConsentGrants() {
+    let dangerousScopes = dynamic([
+        "Mail.ReadWrite", "Mail.Read", "Files.ReadWrite.All",
+        "Directory.ReadWrite.All", "User.ReadWrite.All",
+        "RoleManagement.ReadWrite.Directory"
+    ]);
+    OAuth2PermissionGrantsLatest
+    | where ConsentType == "AllPrincipals"
+    | extend ScopeList = split(Scope, " ")
+    | mv-expand Scope1 = ScopeList
+    | where tostring(Scope1) in (dangerousScopes)
+    | join kind=leftouter ServicePrincipalsLatest on $left.ClientId == $right.Id
+    | project ClientDisplayName=DisplayName, ClientId, ConsentType,
+              DangerousScope=tostring(Scope1), AppOwnerOrganizationId
+}
+
+// D5: Guest users with directory roles
+// MITRE: T1078.004
+.create-or-alter function TH_GuestUsersWithRoles() {
+    DirectoryRoleAssignmentsLatest
+    | join kind=inner UsersLatest on $left.PrincipalId == $right.Id
+    | where UserType == "Guest"
+    | join kind=inner DirectoryRoles on $left.RoleDefinitionId == $right.RoleTemplateId
+    | project UserPrincipalName, DisplayName=DisplayName1, RoleName=DisplayName2,
+              Mail, AccountEnabled
+}
+
+// D6: Public role-assignable groups (self-join privilege escalation)
+.create-or-alter function TH_PublicRoleAssignableGroups() {
+    GroupsLatest
+    | where IsAssignableToRole == true
+    | where Visibility == "Public"
+    | project GroupDisplayName=DisplayName, GroupId=Id, SecurityEnabled,
+              OnPremisesSyncEnabled, MembershipRule
+}
+
+// D7: Synced groups with directory role assignments (cloud escalation via on-prem)
+.create-or-alter function TH_SyncedGroupsWithRoles() {
+    GroupsLatest
+    | where OnPremisesSyncEnabled == true
+    | join kind=inner DirectoryRoleAssignmentsLatest on $left.Id == $right.PrincipalId
+    | project GroupDisplayName=DisplayName, OnPremisesSecurityIdentifier,
+              OnPremisesDomainName, RoleDefinitionId
+}
+
+// D8: Federated domains (Golden SAML attack surface)
+.create-or-alter function TH_FederatedDomains() {
+    Domains
+    | where AuthenticationType == "Federated"
+    | project DomainName, IsDefault, IsVerified, FederationConfiguration
+}
+
+// D9: Service principals with credentials but external ownership
+// MITRE: T1199
+.create-or-alter function TH_ExternalSPsWithCredentials() {
+    ServicePrincipalsLatest
+    | where isnotempty(KeyCredentials) or isnotempty(PasswordCredentials)
+    | where AppOwnerOrganizationId != TenantId
+    | where isnotempty(AppOwnerOrganizationId)
+    | project DisplayName, AppId, ServicePrincipalType,
+              AppOwnerOrganizationId, AccountEnabled
+}
+
+// D10: Shadow admins — users who own apps/SPs that hold high-privilege roles
+.create-or-alter function TH_ShadowAdmins() {
+    let dangerousRoles = dynamic([
+        "62e90394-69f5-4237-9190-012177145e10",
+        "9b895d92-2cd3-44c7-9d02-a6ac2d5ea5c3"
+    ]);
+    let privilegedSPs = DirectoryRoleAssignmentsLatest
+    | where RoleDefinitionId in (dangerousRoles)
+    | distinct PrincipalId;
+    ServicePrincipalOwnersLatest
+    | where ServicePrincipalId in (privilegedSPs)
+    | join kind=inner UsersLatest on $left.OwnerId == $right.Id
+    | project OwnerUPN=UserPrincipalName, OwnerDisplayName=DisplayName,
+              ServicePrincipalId
+    | join kind=inner ServicePrincipalsLatest on $left.ServicePrincipalId == $right.Id
+    | project OwnerUPN, OwnerDisplayName, SPDisplayName=DisplayName, AppId
+}

@@ -1,0 +1,347 @@
+// TrueHound — Kusto Table Definitions
+// Run against the TrueHound database after deployment
+// All tables use .create-merge for idempotent reruns
+
+// ============================================================
+// Collection tracking
+// ============================================================
+
+.create-merge table CollectionRuns (
+    RunId: string,
+    TenantId: string,
+    StartedAt: datetime,
+    CompletedAt: datetime,
+    TotalRecords: int,
+    TotalErrors: int,
+    Success: bool,
+    ResultsJson: dynamic
+)
+
+.create-merge table CollectionErrors (
+    CollectionTimestamp: datetime,
+    RunId: string,
+    TenantId: string,
+    EntityType: string,
+    EntityId: string,
+    ErrorMessage: string,
+    StackTrace: string,
+    RawJson: dynamic
+)
+
+// ============================================================
+// Entra ID tables
+// ============================================================
+
+.create-merge table Users (
+    CollectionTimestamp: datetime,
+    RunId: string,
+    TenantId: string,
+    Id: string,
+    UserPrincipalName: string,
+    DisplayName: string,
+    Mail: string,
+    AccountEnabled: bool,
+    UserType: string,
+    CreatedDateTime: datetime,
+    OnPremisesSyncEnabled: bool,
+    OnPremisesSecurityIdentifier: string,
+    LastSignInDateTime: datetime,
+    LastNonInteractiveSignInDateTime: datetime,
+    RawJson: dynamic
+)
+
+.create-merge table Groups (
+    CollectionTimestamp: datetime,
+    RunId: string,
+    TenantId: string,
+    Id: string,
+    DisplayName: string,
+    Description: string,
+    GroupTypes: dynamic,
+    SecurityEnabled: bool,
+    MailEnabled: bool,
+    IsAssignableToRole: bool,
+    MembershipRule: string,
+    OnPremisesSyncEnabled: bool,
+    RawJson: dynamic
+)
+
+.create-merge table GroupMemberships (
+    CollectionTimestamp: datetime,
+    RunId: string,
+    TenantId: string,
+    GroupId: string,
+    MemberId: string,
+    MemberType: string
+)
+
+.create-merge table Applications (
+    CollectionTimestamp: datetime,
+    RunId: string,
+    TenantId: string,
+    Id: string,
+    AppId: string,
+    DisplayName: string,
+    SignInAudience: string,
+    CreatedDateTime: datetime,
+    KeyCredentials: dynamic,
+    PasswordCredentials: dynamic,
+    RequiredResourceAccess: dynamic,
+    RawJson: dynamic
+)
+
+.create-merge table AppRoleAssignments (
+    CollectionTimestamp: datetime,
+    RunId: string,
+    TenantId: string,
+    Id: string,
+    AppRoleId: string,
+    PrincipalId: string,
+    PrincipalType: string,
+    PrincipalDisplayName: string,
+    ResourceId: string,
+    ResourceDisplayName: string,
+    CreatedDateTime: datetime
+)
+
+.create-merge table ServicePrincipals (
+    CollectionTimestamp: datetime,
+    RunId: string,
+    TenantId: string,
+    Id: string,
+    AppId: string,
+    DisplayName: string,
+    ServicePrincipalType: string,
+    AccountEnabled: bool,
+    AppOwnerOrganizationId: string,
+    KeyCredentials: dynamic,
+    PasswordCredentials: dynamic,
+    RawJson: dynamic
+)
+
+.create-merge table DirectoryRoles (
+    CollectionTimestamp: datetime,
+    RunId: string,
+    TenantId: string,
+    Id: string,
+    DisplayName: string,
+    Description: string,
+    RoleTemplateId: string,
+    RawJson: dynamic
+)
+
+.create-merge table DirectoryRoleAssignments (
+    CollectionTimestamp: datetime,
+    RunId: string,
+    TenantId: string,
+    Id: string,
+    RoleDefinitionId: string,
+    PrincipalId: string,
+    DirectoryScopeId: string,
+    RawJson: dynamic
+)
+
+.create-merge table Devices (
+    CollectionTimestamp: datetime,
+    RunId: string,
+    TenantId: string,
+    Id: string,
+    DisplayName: string,
+    DeviceId: string,
+    OperatingSystem: string,
+    OperatingSystemVersion: string,
+    TrustType: string,
+    AccountEnabled: bool,
+    IsCompliant: bool,
+    IsManaged: bool,
+    ApproximateLastSignInDateTime: datetime,
+    RawJson: dynamic
+)
+
+.create-merge table ConditionalAccessPolicies (
+    CollectionTimestamp: datetime,
+    RunId: string,
+    TenantId: string,
+    Id: string,
+    DisplayName: string,
+    State: string,
+    Conditions: dynamic,
+    GrantControls: dynamic,
+    SessionControls: dynamic,
+    CreatedDateTime: datetime,
+    ModifiedDateTime: datetime,
+    RawJson: dynamic
+)
+
+.create-merge table AdministrativeUnits (
+    CollectionTimestamp: datetime,
+    RunId: string,
+    TenantId: string,
+    Id: string,
+    DisplayName: string,
+    Description: string,
+    IsMemberManagementRestricted: bool,
+    RawJson: dynamic
+)
+
+.create-merge table OAuth2PermissionGrants (
+    CollectionTimestamp: datetime,
+    RunId: string,
+    TenantId: string,
+    Id: string,
+    ClientId: string,
+    ConsentType: string,
+    PrincipalId: string,
+    ResourceId: string,
+    Scope: string,
+    RawJson: dynamic
+)
+
+// ============================================================
+// Azure RM tables
+// ============================================================
+
+.create-merge table Subscriptions (
+    CollectionTimestamp: datetime,
+    RunId: string,
+    TenantId: string,
+    Id: string,
+    SubscriptionId: string,
+    DisplayName: string,
+    State: string,
+    RawJson: dynamic
+)
+
+.create-merge table ManagementGroups (
+    CollectionTimestamp: datetime,
+    RunId: string,
+    TenantId: string,
+    Id: string,
+    Name: string,
+    DisplayName: string,
+    ParentId: string,
+    RawJson: dynamic
+)
+
+.create-merge table ResourceGroups (
+    CollectionTimestamp: datetime,
+    RunId: string,
+    TenantId: string,
+    Id: string,
+    Name: string,
+    SubscriptionId: string,
+    Location: string,
+    RawJson: dynamic
+)
+
+.create-merge table KeyVaults (
+    CollectionTimestamp: datetime,
+    RunId: string,
+    TenantId: string,
+    Id: string,
+    Name: string,
+    SubscriptionId: string,
+    ResourceGroupName: string,
+    Location: string,
+    EnableRbacAuthorization: bool,
+    EnableSoftDelete: bool,
+    EnablePurgeProtection: bool,
+    AccessPolicies: dynamic,
+    RawJson: dynamic
+)
+
+.create-merge table VirtualMachines (
+    CollectionTimestamp: datetime,
+    RunId: string,
+    TenantId: string,
+    Id: string,
+    Name: string,
+    SubscriptionId: string,
+    ResourceGroupName: string,
+    Location: string,
+    VmSize: string,
+    OsType: string,
+    IdentityType: string,
+    IdentityPrincipalId: string,
+    RawJson: dynamic
+)
+
+.create-merge table StorageAccounts (
+    CollectionTimestamp: datetime,
+    RunId: string,
+    TenantId: string,
+    Id: string,
+    Name: string,
+    SubscriptionId: string,
+    ResourceGroupName: string,
+    Location: string,
+    Kind: string,
+    AllowBlobPublicAccess: bool,
+    EnableHttpsTrafficOnly: bool,
+    MinimumTlsVersion: string,
+    RawJson: dynamic
+)
+
+.create-merge table AzureRmRoleAssignments (
+    CollectionTimestamp: datetime,
+    RunId: string,
+    TenantId: string,
+    Id: string,
+    RoleDefinitionId: string,
+    PrincipalId: string,
+    PrincipalType: string,
+    Scope: string,
+    CreatedOn: datetime,
+    RawJson: dynamic
+)
+
+.create-merge table AzureRmRoleDefinitions (
+    CollectionTimestamp: datetime,
+    RunId: string,
+    TenantId: string,
+    Id: string,
+    Name: string,
+    RoleName: string,
+    RoleType: string,
+    Description: string,
+    Permissions: dynamic,
+    AssignableScopes: dynamic,
+    RawJson: dynamic
+)
+
+// ============================================================
+// JSON ingestion mappings
+// ============================================================
+
+.create-or-alter table Users ingestion json mapping 'Users_Mapping'
+```
+[
+  {"column": "CollectionTimestamp", "path": "$.CollectionTimestamp", "datatype": "datetime"},
+  {"column": "RunId", "path": "$.RunId", "datatype": "string"},
+  {"column": "TenantId", "path": "$.TenantId", "datatype": "string"},
+  {"column": "Id", "path": "$.Id", "datatype": "string"},
+  {"column": "UserPrincipalName", "path": "$.UserPrincipalName", "datatype": "string"},
+  {"column": "DisplayName", "path": "$.DisplayName", "datatype": "string"},
+  {"column": "Mail", "path": "$.Mail", "datatype": "string"},
+  {"column": "AccountEnabled", "path": "$.AccountEnabled", "datatype": "bool"},
+  {"column": "UserType", "path": "$.UserType", "datatype": "string"},
+  {"column": "CreatedDateTime", "path": "$.CreatedDateTime", "datatype": "datetime"},
+  {"column": "OnPremisesSyncEnabled", "path": "$.OnPremisesSyncEnabled", "datatype": "bool"},
+  {"column": "OnPremisesSecurityIdentifier", "path": "$.OnPremisesSecurityIdentifier", "datatype": "string"},
+  {"column": "LastSignInDateTime", "path": "$.LastSignInDateTime", "datatype": "datetime"},
+  {"column": "LastNonInteractiveSignInDateTime", "path": "$.LastNonInteractiveSignInDateTime", "datatype": "datetime"},
+  {"column": "RawJson", "path": "$.RawJson", "datatype": "dynamic"}
+]
+```
+
+// Additional mappings for other tables follow the same pattern.
+// They will be added as each collector is implemented in Phase 2-3.
+
+// ============================================================
+// Materialized views for latest state
+// ============================================================
+
+.create materialized-view with (backfill=true) UsersLatest on table Users {
+    Users
+    | summarize arg_max(CollectionTimestamp, *) by Id, TenantId
+}

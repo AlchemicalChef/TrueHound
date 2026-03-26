@@ -1,0 +1,11 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/TrueHound.Core/TrueHound.Core.csproj" />
+    <Project Path="src/TrueHound.Functions/TrueHound.Functions.csproj" />
+    <Project Path="src/TrueHound.Infrastructure/TrueHound.Infrastructure.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/TrueHound.Core.Tests/TrueHound.Core.Tests.csproj" />
+    <Project Path="tests/TrueHound.Functions.Tests/TrueHound.Functions.Tests.csproj" />
+  </Folder>
+</Solution>
